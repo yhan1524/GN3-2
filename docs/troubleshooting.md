@@ -1,17 +1,17 @@
 # 트러블슈팅 보고서: 외부에서 웹 페이지가 열리지 않음
 
 > 원인 추적을 연습하려고 Security Group의 80번 규칙을 **일부러 지워서** 오류를 재현했습니다.
-> `【 】`에는 내가 직접 본 결과를 적습니다.
 
-- 날짜: 【YYYY-MM-DD】
-- 대상: `http://【퍼블릭IP】/health`
+- 날짜: 2026-12-25
+- 대상: `http://16.176.10.201/health`
 
 ## 1. 증상
 
 내 PC에서 접속했더니 응답이 오지 않았다.
 
 ```
-【내 PC에서 실행한 curl 명령과 결과 붙여넣기】
+> curl.exe -i --max-time 10 http://16.176.10.201/health
+curl: (28) Connection timed out after 10006 milliseconds
 ```
 
 ## 2. 가설
@@ -26,22 +26,32 @@
 
 | 번호 | 실제로 본 결과 | 판단 |
 |---|---|---|
-| 1 | 【결과】 | 【정상 / 원인】 |
-| 2 | 【결과】 | 【정상 / 원인】 |
-| 3 | 【결과】 | 【정상 / 원인】 |
+| 1 | 오류를 내기 전(13:35) `active`, 오류 중(13:40) 서버 안에서 `/health` 200 응답 | 정상 |
+| 2 | 오류를 내기 전(13:35) 서버에서 `https://example.com` 200 응답 | 정상 |
+| 3 | 인바운드에 HTTP 80 규칙이 없음 | **원인** |
 
-서버 안에서 `curl -i http://localhost/health`를 실행한 결과: 【결과】
+서버 안에서 `curl -i http://localhost/health`를 실행한 결과(13:40): `HTTP/1.1 200 OK`
 
-→ 결론: 【위 결과로 알게 된 원인을 한 문장으로】
+![서버 안에서는 정상 응답](screenshots/trouble-server.png)
+
+→ 결론: Security Group에 80번 허용 규칙이 없어 외부 요청이 Nginx까지 가지 못했다. 거절(connection refused)이 아니라 시간 초과가 난 것도 중간에서 막혔을 때의 증상과 맞는다.
 
 ## 4. 조치
 
-【무엇을 어떻게 고쳤는지. 예: 인바운드에 HTTP 80 / 0.0.0.0/0 규칙을 다시 추가】
+`mission-sg` 인바운드에 HTTP / 80 / 0.0.0.0/0 규칙을 다시 추가했다.
 
 ## 5. 결과
 
 ```
-【고친 뒤 다시 실행한 curl 결과 붙여넣기】
+> curl.exe -i --max-time 10 http://16.176.10.201/health
+HTTP/1.1 200 OK
+Server: nginx/1.30.8
+Date: Fri, 25 Dec 2026 04:45:16 GMT
+Content-Type: text/plain
+Content-Length: 3
+Connection: keep-alive
+
+OK
 ```
 
 ![복구 결과](screenshots/trouble-after.png)
@@ -50,4 +60,4 @@
 
 - 규칙을 바꾼 뒤에는 바로 외부에서 `/health`를 확인한다.
 - 접속이 안 되면 서버 안 → Security Group → Route Table 순서로 확인한다.
-- 【내가 추가로 지킬 것】
+- 규칙을 지우기 전에 어떤 서비스가 그 포트를 쓰는지 확인한다.
